@@ -1,0 +1,58 @@
+name: Validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    name: Verify setup
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Dependabot runs only on ubuntu-latest with TinyGo 0.40.1
+        # windows-11-arm is excluded - TinyGo does not provide binaries for Windows on ARM as of v0.40.1
+        os: ${{ fromJSON(github.actor == 'dependabot[bot]' && '["ubuntu-latest"]' || '["macos-latest","ubuntu-latest","ubuntu-24.04-arm","windows-latest"]') }}
+        tinygo: ${{ fromJSON(github.actor == 'dependabot[bot]' && '["0.40.1"]' || '["0.39.0","0.40.1"]') }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.25'
+
+      - name: setup-tinygo ${{ matrix.tinygo }}
+        uses: ./
+        with:
+          tinygo-version: ${{ matrix.tinygo }}
+          binaryen-version: '129'
+
+      - name: Verify version
+        run: ./check-version.sh ${{ matrix.tinygo }}
+        shell: bash
+
+      - name: Test build
+        run: ./test-build.sh
+        shell: bash
+
+  no-binaryen:
+    name: No Binaryen
+    # using macos because ubuntu has binaryen pre-installed
+    # TO-DO: implement a stable testing method
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.25'
+
+      - name: setup-tinygo
+        uses: ./
+        with:
+          tinygo-version: '0.40.1'
+          install-binaryen: 'false'
+
+      - name: Binaryen not installed
+        run: ./test-binaryen.sh
+        shell: bash

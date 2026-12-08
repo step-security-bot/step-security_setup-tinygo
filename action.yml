@@ -1,0 +1,19 @@
+name: 'Setup TinyGo'
+description: 'Set up a specific version of TinyGo and add it to the PATH'
+author: 'step-security'
+branding:
+  icon: 'play'
+  color: 'blue'
+inputs:
+  tinygo-version:
+    description: 'The exact TinyGo version to download and use.'
+    default: '0.40.1'
+  install-binaryen:
+    description: 'Whether you want to install Binaryen or not.'
+    default: 'true'
+  binaryen-version:
+    description: 'The exact Binaryen version to download and use.'
+    default: '129'
+runs:
+  using: 'node24'
+  main: 'dist/index.js'
