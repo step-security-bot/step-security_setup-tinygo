@@ -2,7 +2,7 @@ import * as core from '@actions/core';
 import * as io from '@actions/io';
 import * as tool from '@actions/tool-cache';
 import path from 'node:path';
-import { printCommand } from '../utils.js';
+import { printCommand, verifyChecksum } from '../utils.js';
 import { getArch, getPlatform } from './sys.js';
 
 const toolName = 'tinygo';
@@ -41,10 +41,13 @@ async function extract(version: string): Promise<string> {
 
 async function download(version: string): Promise<string> {
   const extension = platform === 'windows' ? 'zip' : 'tar.gz';
-  const downloadURL = `https://github.com/tinygo-org/tinygo/releases/download/v${version}/tinygo${version}.${platform}-${arch}.${extension}`;
+  const tag = `v${version}`;
+  const assetName = `tinygo${version}.${platform}-${arch}.${extension}`;
+  const downloadURL = `https://github.com/tinygo-org/tinygo/releases/download/${tag}/${assetName}`;
   core.debug(`Downloading from ${downloadURL}`);
   const downloadPath = await tool.downloadTool(downloadURL);
   core.debug(`Downloaded tinygo release to ${downloadPath}`);
+  await verifyChecksum(downloadPath, 'tinygo-org/tinygo', tag, assetName);
   return downloadPath;
 }
 

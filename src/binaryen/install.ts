@@ -2,7 +2,7 @@ import * as core from '@actions/core';
 import * as io from '@actions/io';
 import * as tool from '@actions/tool-cache';
 import path from 'node:path';
-import { printCommand } from '../utils.js';
+import { printCommand, verifyChecksum } from '../utils.js';
 import { getArch, getPlatform } from './sys.js';
 
 const toolName = 'binaryen';
@@ -40,10 +40,13 @@ async function extract(version: string): Promise<string> {
 }
 
 async function download(version: string): Promise<string> {
-  const downloadURL = `https://github.com/WebAssembly/binaryen/releases/download/version_${version}/binaryen-version_${version}-${arch}-${platform}.tar.gz`;
+  const tag = `version_${version}`;
+  const assetName = `binaryen-version_${version}-${arch}-${platform}.tar.gz`;
+  const downloadURL = `https://github.com/WebAssembly/binaryen/releases/download/${tag}/${assetName}`;
   core.debug(`Downloading from ${downloadURL}`);
   const downloadPath = await tool.downloadTool(downloadURL);
   core.debug(`Downloaded binaryen release to ${downloadPath}`);
+  await verifyChecksum(downloadPath, 'WebAssembly/binaryen', tag, assetName);
   return downloadPath;
 }
 

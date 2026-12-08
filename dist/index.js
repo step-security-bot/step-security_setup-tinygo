@@ -38729,7 +38729,7 @@ function core_error(message, properties = {}) {
  * @param properties optional properties to add to the annotation.
  */
 function warning(message, properties = {}) {
-    issueCommand('warning', toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+    command_issueCommand('warning', utils_toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
 /**
  * Adds a notice issue
@@ -49777,12 +49777,71 @@ var external_node_path_default = /*#__PURE__*/__nccwpck_require__.n(external_nod
 ;// CONCATENATED MODULE: external "node:child_process"
 const external_node_child_process_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:child_process");
 var external_node_child_process_default = /*#__PURE__*/__nccwpck_require__.n(external_node_child_process_namespaceObject);
+// EXTERNAL MODULE: external "node:crypto"
+var external_node_crypto_ = __nccwpck_require__(7598);
+var external_node_crypto_default = /*#__PURE__*/__nccwpck_require__.n(external_node_crypto_);
+;// CONCATENATED MODULE: external "node:fs"
+const external_node_fs_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:fs");
+var external_node_fs_default = /*#__PURE__*/__nccwpck_require__.n(external_node_fs_namespaceObject);
 ;// CONCATENATED MODULE: ./src/utils.ts
+
+
 
 
 function printCommand(command) {
     const output = external_node_child_process_default().execSync(command).toString();
     info(output);
+}
+/**
+ * Verifies a downloaded release asset against the sha256 digest GitHub records
+ * for it. Warns and continues when no digest can be obtained; throws only when
+ * a digest is available and does not match.
+ */
+async function verifyChecksum(filePath, repo, tag, assetName) {
+    const expected = await fetchAssetDigest(repo, tag, assetName);
+    if (!expected) {
+        warning(`Could not obtain a checksum for ${assetName}; skipping verification`);
+        return;
+    }
+    const actual = await sha256(filePath);
+    if (actual !== expected) {
+        throw new Error(`Checksum mismatch for ${assetName}: expected ${expected}, got ${actual}`);
+    }
+    info(`Checksum verified for ${assetName} (sha256:${actual})`);
+}
+async function fetchAssetDigest(repo, tag, assetName) {
+    try {
+        const headers = {
+            Accept: 'application/vnd.github+json',
+        };
+        const token = process.env.GITHUB_TOKEN;
+        if (token) {
+            headers.Authorization = `Bearer ${token}`;
+        }
+        const url = `https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`;
+        const response = await fetch(url, { headers });
+        if (!response.ok) {
+            core_debug(`Release lookup failed: ${response.status} ${url}`);
+            return undefined;
+        }
+        const release = (await response.json());
+        const digest = release.assets?.find((a) => a.name === assetName)?.digest;
+        const match = digest?.match(/^sha256:([0-9a-f]{64})$/i);
+        return match?.[1].toLowerCase();
+    }
+    catch (error) {
+        core_debug(`Release lookup failed: ${error}`);
+        return undefined;
+    }
+}
+function sha256(filePath) {
+    return new Promise((resolve, reject) => {
+        const hash = external_node_crypto_default().createHash('sha256');
+        external_node_fs_default().createReadStream(filePath)
+            .on('error', reject)
+            .on('data', (chunk) => hash.update(chunk))
+            .on('end', () => resolve(hash.digest('hex')));
+    });
 }
 
 ;// CONCATENATED MODULE: external "node:os"
@@ -49843,10 +49902,13 @@ async function extract(version) {
     }
 }
 async function download(version) {
-    const downloadURL = `https://github.com/WebAssembly/binaryen/releases/download/version_${version}/binaryen-version_${version}-${install_arch}-${install_platform}.tar.gz`;
+    const tag = `version_${version}`;
+    const assetName = `binaryen-version_${version}-${install_arch}-${install_platform}.tar.gz`;
+    const downloadURL = `https://github.com/WebAssembly/binaryen/releases/download/${tag}/${assetName}`;
     core_debug(`Downloading from ${downloadURL}`);
     const downloadPath = await downloadTool(downloadURL);
     core_debug(`Downloaded binaryen release to ${downloadPath}`);
+    await verifyChecksum(downloadPath, 'WebAssembly/binaryen', tag, assetName);
     return downloadPath;
 }
 async function extractArchive(downloadPath) {
@@ -49907,10 +49969,13 @@ async function install_extract(version) {
 }
 async function install_download(version) {
     const extension = tinygo_install_platform === 'windows' ? 'zip' : 'tar.gz';
-    const downloadURL = `https://github.com/tinygo-org/tinygo/releases/download/v${version}/tinygo${version}.${tinygo_install_platform}-${tinygo_install_arch}.${extension}`;
+    const tag = `v${version}`;
+    const assetName = `tinygo${version}.${tinygo_install_platform}-${tinygo_install_arch}.${extension}`;
+    const downloadURL = `https://github.com/tinygo-org/tinygo/releases/download/${tag}/${assetName}`;
     core_debug(`Downloading from ${downloadURL}`);
     const downloadPath = await downloadTool(downloadURL);
     core_debug(`Downloaded tinygo release to ${downloadPath}`);
+    await verifyChecksum(downloadPath, 'tinygo-org/tinygo', tag, assetName);
     return downloadPath;
 }
 async function install_extractArchive(downloadPath) {
